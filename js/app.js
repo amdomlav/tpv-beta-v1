@@ -986,10 +986,11 @@ function aUsuarios(){
   return `<form class="card stack" id="formCrear" autocomplete="off"><h3>Crear una cuenta</h3>
     <p class="muted">Usa usuarios cortos, por ejemplo alumno01 o docente01. Entrega la contraseña inicial en mano y pide que la cambien al entrar.</p>
     ${A.msg}
-    <div class="grid2"><label class="field"><span>Usuario</span><input type="text" name="usuario" required maxlength="30" pattern="[a-z0-9._\\-]+" autocapitalize="none" placeholder="alumno01"></label>
-    <label class="field"><span>Contraseña inicial (mínimo 8)</span><input type="text" name="clave" required minlength="8" autocomplete="new-password"></label>
-    <label class="field"><span>Nombre</span><input type="text" name="nombre" required maxlength="40"></label>
-    <label class="field"><span>Inicial del primer apellido</span><input type="text" name="inicial" maxlength="2"></label>
+    <div class="grid2"><label class="field"><span>Usuario</span><input type="text" name="usuario" required maxlength="30" pattern="[a-z0-9._\\-]+" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="alumno01"></label>
+    <label class="field"><span>Contraseña inicial (mínimo 8)</span><input type="password" name="clave" required minlength="8" autocomplete="new-password"></label>
+    <label class="field"><span>Repite la contraseña</span><input type="password" name="clave2" required minlength="8" autocomplete="new-password"></label>
+    <label class="field"><span>Nombre</span><input type="text" name="nombre" required maxlength="40" autocomplete="off"></label>
+    <label class="field"><span>Inicial del primer apellido</span><input type="text" name="inicial" maxlength="2" autocomplete="off"></label>
     <label class="field"><span>Rol</span><select name="rol"><option value="alumno">Alumno</option><option value="docente">Docente</option></select></label></div>
     <div class="row"><button class="btn">Crear la cuenta</button></div></form>
     <div class="table-wrap"><table><thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Estado</th></tr></thead><tbody>
@@ -1004,6 +1005,7 @@ async function crearCuenta(f){
   const usuario = f.usuario.value.trim().toLowerCase(), clave = f.clave.value, nombre = f.nombre.value.trim().slice(0,40), inicial = f.inicial.value.trim().replace(".","").slice(0,2).toUpperCase(), rol = f.rol.value;
   if(!/^[a-z0-9._-]{2,30}$/.test(usuario)){ A.msg=`<div class="note bad">El usuario solo puede tener letras minúsculas sin tildes, números, punto, guion o guion bajo.</div>`; render(); return; }
   if(clave.length<8){ A.msg=`<div class="note bad">La contraseña inicial debe tener al menos 8 caracteres.</div>`; render(); return; }
+  if(clave!==f.clave2.value){ f.clave.value=""; f.clave2.value=""; A.msg=`<div class="note bad">Las dos contraseñas no coinciden. Escríbelas otra vez.</div>`; render(); return; }
   const b = f.querySelector("button"); b.disabled = true;
   // Se usa una segunda conexión para crear la cuenta sin cerrar la sesión del Administrador
   let sec = firebase.apps.find(a=>a.name==="alta");
