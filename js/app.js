@@ -107,6 +107,7 @@ function render(){
 
 /* ---------- Acceso ---------- */
 let loginMsg = "";
+try{ if(sessionStorage.getItem("tpv_cierre")==="inactividad"){ loginMsg="Se ha cerrado la sesión por inactividad. Vuelve a entrar."; sessionStorage.removeItem("tpv_cierre"); } }catch(e){}
 function vLogin(){
   return `<form class="card stack" id="formLogin" style="max-width:460px" autocomplete="on">
     <div><div class="eyebrow">TPV BETA V1</div><h2>Entrar</h2></div>
@@ -166,10 +167,10 @@ document.addEventListener("submit", async ev=>{
   if(f.id==="formCrear") crearCuenta(f);
 });
 
-async function salir(){
+async function salir(motivo){
   parar(subSv); parar(subs);
   try{ await auth.signOut(); }catch(e){}
-  try{ localStorage.clear(); sessionStorage.clear(); }catch(e){}
+  try{ localStorage.clear(); sessionStorage.clear(); if(motivo) sessionStorage.setItem("tpv_cierre", motivo); }catch(e){}
   try{ if(window.caches) for(const k of await caches.keys()) await caches.delete(k); }catch(e){}
   location.reload();
 }
