@@ -70,7 +70,7 @@ function aggLines(orders){
   return Object.entries(m).map(([pid,q])=>({pid,q,n:item(pid).n,p:item(pid).p,imp:r2(item(pid).p*q)}));
 }
 function ivaSplit(total){ const base = r2(total/(1+IVA)); return {base, iva:r2(total-base), total:r2(total)}; }
-const nombreDe = uid => (SV && SV.nombres && SV.nombres[uid]) || "—";
+const nombreDe = (uid, sv) => { sv = sv||SV; return (sv && sv.nombres && sv.nombres[uid]) || "—"; };
 const whoLine = () => !SV ? "" : ["sala","barra","cocina"].map(k=>`${ROLES[k]}: ${((SV.puestos||{})[k]||[]).map(u=>esc(nombreDe(u))).join(", ")||"—"}`).join(" · ");
 function puestoDe(uid, sv){ sv = sv||SV; const p=(sv&&sv.puestos)||{}; return ["sala","barra","cocina"].filter(k=>(p[k]||[]).includes(uid)); }
 
@@ -670,7 +670,7 @@ async function enviarTest(btn){
 const nivel = v => { if(v==null||isNaN(v)) return ""; const n = NIVELES.find(([,a,b])=>v>=a && v<=b+0.0001); return n?n[0]:""; };
 const levelClass = v => ({"En proceso":"l1","Adecuado":"l2","Avanzado":"l2","Excelente":"l3"})[nivel(v)]||"";
 const T = {tab:"servicio", alumnos:[], preguntas:[], evals:[], servicios:[], sel:[], form:{team:"", caja:"100", asig:{}}, editAsig:null, confirm:null,
-  quiz:null, clave:null, resps:[], quizUnsubs:[], evalSid:null, evalData:null, draft:null, filter:""};
+  quiz:null, clave:null, resps:[], quizUnsubs:[], quizSid:null, evalSid:null, evalData:null, draft:null, filter:""};
 function arrancarDocente(){
   subs.push(db.collection("usuarios").where("rol","==","alumno").onSnapshot(s=>{ T.alumnos = s.docs.map(d=>Object.assign({uid:d.id}, d.data())).filter(a=>a.activo).sort((a,b)=>a.nombre.localeCompare(b.nombre)); repaint(); }, e=>console.warn(e)));
   subs.push(db.collection("preguntas").onSnapshot(s=>{ T.preguntas = s.docs.map(d=>Object.assign({id:d.id}, d.data())).sort((a,b)=>a.n-b.n); repaint(); }, e=>console.warn(e)));
@@ -740,8 +740,11 @@ async function cerrarServicio(){
 }
 
 /* --- Cuestionario --- */
+// Servicio elegido en la pestaña Cuestionario: por defecto, el servicio en curso
+const qSid = () => T.quizSid || SID;
+const qSV = () => { const id = qSid(); if(!id) return null; return (id===SID && SV) ? SV : (T.servicios.find(s=>s.id===id) || null); };
 function escucharQuizDocente(){
-  const qid = SV && SV.cuestionario;
+  const sv = qSV(), qid = sv && sv.cuestionario;
   if(T.quizQid===qid) return;
   parar(T.quizUnsubs); T.quizQid=qid; T.quiz=null; T.clave=null; T.resps=[];
   if(!qid) return;
@@ -753,12 +756,16 @@ const aciertos = (r, clave) => !r||!clave ? null : Object.entries(clave).filter(
 function cuentaSel(){ const c={mf:0,f:0,i:0,d:0}; T.sel.forEach(id=>{ const p=T.preguntas.find(x=>x.id===id); if(p) c[p.dif]++; }); return c; }
 const repartoOk = () => { const c=cuentaSel(); return Object.keys(REPARTO).every(k=>c[k]===REPARTO[k]); };
 function tCuestionario(){
-  if(!SV) return `<div class="card"><p>Primero abre un servicio en la pestaña Servicio.</p></div>`;
+  const SV = qSV();
+  if(!SV && !T.servicios.length) return `<div class="card"><p>Primero abre un servicio en la pestaña Servicio.</p></div>`;
+  const opts = T.servicios.map(s=>`<option value="${esc(s.id)}" ${qSid()===s.id?"selected":""}>${esc((s.team||"Servicio")+" · "+fmtDate(s.fecha))}${s.id===SID?" (en curso)":s.estado==="abierto"?" (abierto)":""}${s.cuestionario?"":" · sin cuestionario"}</option>`).join("");
+  const sel = `<label class="field"><span>Servicio</span><select id="quizSel">${SV?"":`<option value="">Elige un servicio</option>`}${opts}</select></label>`;
+  if(!SV) return `<div class="card stack">${sel}</div>`;
   escucharQuizDocente();
-  const cab = `<p class="muted">Servicio: <b>${esc(SV.team||"Servicio")} · ${fmtDate(SV.fecha)}</b> (${SV.estado==="abierto"?"abierto":"cerrado"}).</p>`;
+  const cab = sel+`<p class="muted">Servicio: <b>${esc(SV.team||"Servicio")} · ${fmtDate(SV.fecha)}</b> (${SV.estado==="abierto"?"abierto":"cerrado"}).</p>`;
   if(SV.cuestionario){
     if(!T.quiz) return cab+`<p class="muted">Cargando el cuestionario…</p>`;
-    const filas = (SV.miembros||[]).map(uid=>{ const r=T.resps.find(x=>x.uid===uid), a=aciertos(r,T.clave); return `<tr><td>${esc(nombreDe(uid))}</td><td>${r?"Enviado":"Pendiente"}</td><td class="num">${a==null?"—":a+"/10"}</td></tr>`; }).join("");
+    const filas = (SV.miembros||[]).map(uid=>{ const r=T.resps.find(x=>x.uid===uid), a=aciertos(r,T.clave); return `<tr><td>${esc(nombreDe(uid, SV))}</td><td>${r?"Enviado":"Pendiente"}</td><td class="num">${a==null?"—":a+"/10"}</td></tr>`; }).join("");
     return cab+`<div class="card stack"><div class="row" style="justify-content:space-between"><h3>Cuestionario de este servicio</h3><span class="pill ${T.quiz.activo?"l3":"l1"}">${T.quiz.activo?"Activo":"Desactivado"}</span></div>
       <p class="muted">${T.quiz.activo?"El alumnado del servicio ya puede responderlo desde su usuario.":"El alumnado no lo ve. Actívalo cuando quieras que lo respondan."}</p>
       <div class="row"><button type="button" class="btn ${T.quiz.activo?"ghost":""}" id="quizToggle">${T.quiz.activo?"Desactivar":"Activar"}</button><button type="button" class="btn ghost" id="quizPdfBlank">PDF en blanco</button><button type="button" class="btn ghost" id="quizPdfAll" ${T.resps.length?"":"disabled"}>PDF corregido</button></div>
@@ -780,13 +787,14 @@ function quizAzar(){ const out=[]; Object.entries(REPARTO).forEach(([k,n])=>out.
 async function guardarQuiz(btn){
   if(!repartoOk()) return;
   btn.disabled = true;
+  const sid = qSid(); if(!sid) return;
   const orden = {mf:0,f:1,i:2,d:3};
   const sel = T.sel.map(id=>T.preguntas.find(p=>p.id===id)).filter(Boolean).sort((a,b)=>orden[a.dif]-orden[b.dif]||a.n-b.n);
   try{
     const q = db.collection("cuestionarios").doc(), b = db.batch();
-    b.set(q, {servicio:SID, preguntas:sel.map(p=>({id:p.id, n:p.n, dif:p.dif, tema:p.tema, t:p.t, ops:shuffle([p.ok, ...p.otras])})), activo:true, creadoEn:FV.serverTimestamp()});
+    b.set(q, {servicio:sid, preguntas:sel.map(p=>({id:p.id, n:p.n, dif:p.dif, tema:p.tema, t:p.t, ops:shuffle([p.ok, ...p.otras])})), activo:true, creadoEn:FV.serverTimestamp()});
     b.set(q.collection("privado").doc("clave"), {ok:Object.fromEntries(sel.map(p=>[p.id, p.ok]))});
-    b.update(db.doc("servicios/"+SID), {cuestionario:q.id});
+    b.update(db.doc("servicios/"+sid), {cuestionario:q.id});
     await b.commit(); T.sel=[]; toast("Cuestionario guardado y activado");
   }catch(e){ btn.disabled=false; fallo(e); }
 }
@@ -896,6 +904,7 @@ function exportPdf(){
 }
 const LETRAS = ["a","b","c","d"];
 function pdfCabeceraQuiz(doc, titulo){
+  const SV = qSV() || {};
   doc.setFont("helvetica","bold"); doc.setFontSize(13); doc.text(titulo, 14, 16);
   doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.text(`Las Moreras · HOTR0208 · ${SV.team||"Servicio"} · ${fmtDate(SV.fecha)}`, 14, 22);
 }
@@ -910,26 +919,29 @@ function pdfPreguntas(doc, y, marca){
   });
   return y;
 }
+// Nombre de archivo con el servicio y su fecha, para distinguir los de cada servicio
+const nombreQuiz = () => { const sv = qSV() || {}; return ((sv.team||"Servicio")+"_"+(sv.fecha||today())).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^A-Za-z0-9_-]+/g,"_"); };
 function quizPdfBlank(){
   const doc = pdfNuevo("portrait");
   pdfCabeceraQuiz(doc, "Cuestionario de evaluación");
   doc.setFontSize(10); doc.text("Alumno/a: ______________________________________    Fecha: ____________", 14, 30);
   doc.text("Marca una sola respuesta en cada pregunta. Cada acierto vale 1 punto.", 14, 36);
   pdfPreguntas(doc, 44, null);
-  descargar("Cuestionario_en_blanco_"+today()+".pdf", doc.output("blob"));
+  descargar("Cuestionario_en_blanco_"+nombreQuiz()+".pdf", doc.output("blob"));
 }
 function quizPdfAll(){
+  const SV = qSV() || {};
   const doc = pdfNuevo("portrait"); let first = true;
   (SV.miembros||[]).forEach(uid=>{
     const r = T.resps.find(x=>x.uid===uid); if(!r) return;
     if(!first) doc.addPage(); first = false;
     const a = aciertos(r, T.clave);
     pdfCabeceraQuiz(doc, "Cuestionario corregido");
-    doc.setFontSize(10); doc.setFont("helvetica","bold"); doc.text(`Alumno/a: ${nombreDe(uid)}    Aciertos: ${a}/10    Nota: ${coma(a)}`, 14, 30);
+    doc.setFontSize(10); doc.setFont("helvetica","bold"); doc.text(`Alumno/a: ${nombreDe(uid, SV)}    Aciertos: ${a}/10    Nota: ${coma(a)}`, 14, 30);
     doc.setFont("helvetica","normal"); doc.text("[X] respuesta del alumno · (correcta) respuesta correcta", 14, 36);
     pdfPreguntas(doc, 44, (p,o)=>`${(r.resp||{})[p.id]===o?"[X]":"[  ]"}${T.clave&&T.clave[p.id]===o?" (correcta)":""}`);
   });
-  descargar("Cuestionarios_corregidos_"+today()+".pdf", doc.output("blob"));
+  descargar("Cuestionarios_corregidos_"+nombreQuiz()+".pdf", doc.output("blob"));
 }
 
 function docenteClick(t){
@@ -943,8 +955,8 @@ function docenteClick(t){
   if(t.id==="quizRandom"){ quizAzar(); render(); return; }
   if(t.id==="quizClear"){ T.sel=[]; render(); return; }
   if(t.id==="quizSave"){ guardarQuiz(t); return; }
-  if(t.id==="quizToggle"){ db.doc("cuestionarios/"+SV.cuestionario).update({activo:!T.quiz.activo}).catch(fallo); return; }
-  if(t.id==="quizRedo"){ db.doc("servicios/"+SID).update({cuestionario:null}).then(()=>{ if(T.quiz && T.quiz.activo) db.doc("cuestionarios/"+T.quiz.id).update({activo:false}).catch(()=>{}); }).catch(fallo); return; }
+  if(t.id==="quizToggle"){ db.doc("cuestionarios/"+qSV().cuestionario).update({activo:!T.quiz.activo}).catch(fallo); return; }
+  if(t.id==="quizRedo"){ db.doc("servicios/"+qSid()).update({cuestionario:null}).then(()=>{ if(T.quiz && T.quiz.activo) db.doc("cuestionarios/"+T.quiz.id).update({activo:false}).catch(()=>{}); }).catch(fallo); return; }
   if(t.id==="quizPdfBlank"){ quizPdfBlank(); return; }
   if(t.id==="quizPdfAll"){ quizPdfAll(); return; }
   if(t.id==="saveEval"){ guardarEval(t); return; }
@@ -955,6 +967,7 @@ function docenteChange(t){
   if(t.dataset.asig!=null){ const target = (SV && SV.estado==="abierto" && T.editAsig) ? T.editAsig : T.form.asig; if(t.value) target[t.dataset.asig]=t.value; else delete target[t.dataset.asig]; return; }
   if(t.dataset.qsel!=null){ const id=t.dataset.qsel; T.sel = t.checked ? T.sel.concat(id) : T.sel.filter(x=>x!==id); render(); return; }
   if(t.id==="evalSel"){ cargarEval(t.value); return; }
+  if(t.id==="quizSel"){ T.quizSid = t.value || null; T.sel = []; render(); return; }
   if(t.id==="filter"){ T.filter=t.value; render(); return; }
 }
 function docenteInput(t){
